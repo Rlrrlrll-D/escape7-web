@@ -1,0 +1,97 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<script src="vk-bridge.min.js"></script><style>body{margin:0;background:#111c40}body>button{margin:30vh 15vw;font:18px sans-serif;padding:1em}</style></head><body hidden><script>
+// Only the selected adapter is included in the package.
+(async()=>{
+ const limited=(p,ms=8000)=>new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Timeout')),ms);
+  Promise.resolve(p).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})
+ });
+ const key='block7_v1', locks=new Set();
+ let game,started=false,previous='',pending='',writing=false,failed=false;
+ const host=window.escapeHost={
+  lang:'en',data:null,silent:false,locked:false,
+  progress(){},ready(){},activity(){},transition(){},flush(){},read:async()=>null,write:async()=>{},
+  bind(fn){game=fn;sync()},
+  change(mode,level){
+   if(mode==='play'&&!started){started=true;host.activity(true,level)}
+   else if(mode!=='play'&&started){started=false;host.activity(false,level,mode)}
+   if(mode==='lost'||mode==='won')host.transition(mode,level)
+  },
+  save(data){
+   const s=JSON.stringify(data);
+   if(s===previous)return;
+   previous=pending=s;
+   drain()
+  }
+ };
+ async function drain(){
+  if(writing||failed)return;
+  writing=true;
+  while(pending){
+   const value=pending;pending='';
+   try{await limited(host.write(value))}
+   catch{if(!pending)pending=value;failed=true;setTimeout(()=>{failed=false;drain()},5000);break}
+  }
+  writing=false
+ }
+ function sync(){
+  host.locked=locks.size>0;
+  if(game)game(host.locked,host.silent);
+ }
+ function lock(reason,value){if(value)locks.add(reason);else locks.delete(reason);sync()}
+ function silent(value){host.silent=value;sync()}
+ const safe=fn=>{try{Promise.resolve(fn()).catch(()=>{})}catch{}};
+ const language=value=>/^ru([_-]|$)/i.test(value||'')?'ru':'en';
+ document.addEventListener('visibilitychange',()=>{lock('tab',document.hidden);if(document.hidden)host.flush()});
+ window.addEventListener('pagehide',()=>host.flush());
+ document.addEventListener('contextmenu',e=>e.preventDefault());
+ document.addEventListener('dragstart',e=>e.preventDefault());
+ window.addEventListener('blur',()=>lock('blur',true));
+ window.addEventListener('focus',()=>lock('blur',false));
+ // Cross-origin frames may not receive focus until a canvas click.
+ window.addEventListener('pointerdown',()=>lock('blur',false),true);
+ async function initialize(){
+  host.lang='ru';
+const vk=window.vkBridge;
+await vk.send('VKWebAppInit');
+vk.subscribe(e=>{
+ const t=e.detail?.type;
+ if(t==='VKWebAppViewHide')lock('vk',true);
+ if(t==='VKWebAppViewRestore')lock('vk',false)
+});
+host.read=async()=>(await vk.send('VKWebAppStorageGet',{keys:[key]})).keys[0]?.value;
+host.write=value=>vk.send('VKWebAppStorageSet',{key,value});
+
+ }
+ try{await limited(initialize(),12000)}catch{
+  throw Error('SDK initialization failed')
+ }
+ host.progress(5);
+ try{
+  const raw=await limited(host.read(),4500);
+  if(raw)host.data=typeof raw==='string'?JSON.parse(raw):raw
+ }catch{
+  // Avoid overwriting an existing cloud save if the first read fails.
+  host.write=async()=>{};
+  host.readFailed=true
+ }
+ host.progress(25);
+ const cover=new Image();
+ cover.src='cover-'+host.lang+'.png';
+ await cover.decode();
+ host.progress(72);
+ await new Promise((ok,fail)=>{
+  const el=document.createElement('script');el.src=host.lang+'.js';el.onload=ok;el.onerror=fail;document.head.append(el)
+ });
+ host.progress(100);
+ document.body.hidden=false;
+ requestAnimationFrame(()=>requestAnimationFrame(()=>host.ready()))
+})().catch(()=>{
+ document.body.hidden=false;
+ document.body.textContent='';
+ const reload=document.createElement('button');reload.textContent='Retry / Повторить';
+ reload.onclick=()=>location.reload();document.body.append(reload)
+});
+
+</script></body></html>
