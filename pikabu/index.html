@@ -51,6 +51,52 @@
  window.addEventListener('focus',()=>lock('blur',false));
  // Cross-origin frames may not receive focus until a canvas click.
  window.addEventListener('pointerdown',()=>lock('blur',false),true);
+ // Only compiled into integrations that implement these two ad formats.
+function setupAds({check,show,interval,first=35000}){
+ let nextBreak=performance.now()+first;
+ let active=false;
+ async function available(format){
+  if(active||host.locked||document.hidden)return false;
+  try{return await limited(check(format),1500)===true}catch{return false}
+ }
+ async function run(format,grant){
+  if(active||host.locked||document.hidden)return false;
+  if(format==='full'&&performance.now()<nextBreak)return false;
+  active=true;
+  host.adBusy=true;
+  const stage=document.getElementById('stage');
+  if(stage)stage.inert=true;
+  let granted=false,live=true;
+  const award=()=>{
+   if(!live||granted||format!=='reward')return;
+   granted=true;
+   grant()
+  };
+  try{
+   if(await limited(check(format),1500)!==true||host.locked||document.hidden)return false;
+   lock('ad',true);
+   host.flush();
+   const shown=await limited(show(format,award),150000);
+   if(shown||granted||format==='reward')nextBreak=performance.now()+interval;
+   return format==='reward'?granted:shown===true
+  }catch{
+   nextBreak=performance.now()+interval;
+   return granted
+  }finally{
+   live=false;
+   active=host.adBusy=false;
+   if(stage)stage.inert=false;
+   lock('ad',false)
+  }
+ }
+ host.ads={
+  available:()=>available('reward'),
+  reward:grant=>run('reward',grant),
+  between:()=>run('full')
+ };
+ return run
+}
+
  async function initialize(){
   host.lang='ru';
 const sdk=await window.PkbSDK.init();
@@ -66,6 +112,20 @@ host.flush=()=>{
 };
 host.write=value=>{sdk.storage.set(key,value);dirty=true;clearTimeout(timer);timer=setTimeout(host.flush,450)};
 host.ready=()=>sdk.gameStarted();
+const formatFor=kind=>sdk.ads?.[{full:'fullscreen',reward:'rewarded',preloader:'preloader'}[kind]];
+const request=setupAds({
+ interval:120000,
+ check(kind){
+  const ad=formatFor(kind);
+  return ad?.isSupported===true&&ad.canShow()
+ },
+ async show(kind,award){
+  const r=await formatFor(kind).show();
+  if(kind==='reward'&&r?.rendered===true&&r.reward===true)award();
+  return r?.rendered===true
+ }
+});
+host.beforeReady=()=>request('preloader');
 
  }
  try{await limited(initialize(),12000)}catch{
@@ -89,6 +149,7 @@ host.ready=()=>sdk.gameStarted();
   const el=document.createElement('script');el.src=host.lang+'.js';el.onload=ok;el.onerror=fail;document.head.append(el)
  });
  host.progress(100);
+ if(host.beforeReady)await host.beforeReady();
  document.body.hidden=false;
  requestAnimationFrame(()=>requestAnimationFrame(()=>host.ready()))
 })().catch(()=>{
