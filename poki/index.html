@@ -1,0 +1,163 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="favicon.png"><script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script><style>body{margin:0;background:#111c40}body>button{margin:30vh 15vw;font:18px sans-serif;padding:1em}</style></head><body hidden><script>
+// Only the selected adapter is included in the package.
+(async()=>{
+ const limited=(p,ms=8000)=>new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Timeout')),ms);
+  Promise.resolve(p).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})
+ });
+ const key='block7_v1', locks=new Set();
+ let game,started=false,previous='',pending='',writing=false,failed=false;
+ const host=window.escapeHost={
+  lang:'en',data:null,silent:false,locked:false,
+  progress(){},ready(){},activity(){},transition(){},flush(){},read:async()=>null,write:async()=>{},
+  bind(fn){game=fn;sync()},
+  change(mode,level){
+   if(mode==='play'&&!started){started=true;host.activity(true,level)}
+   else if(mode!=='play'&&started){started=false;host.activity(false,level,mode)}
+   if(mode==='lost'||mode==='won')host.transition(mode,level)
+  },
+  save(data){
+   const s=JSON.stringify(data);
+   if(s===previous)return;
+   previous=pending=s;
+   drain()
+  }
+ };
+ async function drain(){
+  if(writing||failed)return;
+  writing=true;
+  while(pending){
+   const value=pending;pending='';
+   try{await limited(host.write(value))}
+   catch{if(!pending)pending=value;failed=true;setTimeout(()=>{failed=false;drain()},5000);break}
+  }
+  writing=false
+ }
+ function sync(){
+  host.locked=locks.size>0;
+  if(game)game(host.locked,host.silent);
+ }
+ function lock(reason,value){if(value)locks.add(reason);else locks.delete(reason);sync()}
+ function silent(value){host.silent=value;sync()}
+ const safe=fn=>{try{Promise.resolve(fn()).catch(()=>{})}catch{}};
+ const language=value=>/^ru([_-]|$)/i.test(value||'')?'ru':'en';
+ document.addEventListener('visibilitychange',()=>{lock('tab',document.hidden);if(document.hidden)host.flush()});
+ window.addEventListener('pagehide',()=>host.flush());
+ document.addEventListener('contextmenu',e=>e.preventDefault());
+ document.addEventListener('dragstart',e=>e.preventDefault());
+ window.addEventListener('blur',()=>lock('blur',true));
+ window.addEventListener('focus',()=>lock('blur',false));
+ // Cross-origin frames may not receive focus until a canvas click.
+ window.addEventListener('pointerdown',()=>lock('blur',false),true);
+ // Only compiled into integrations that implement these two ad formats.
+function setupAds({check,show,interval,first=35000}){
+ let nextBreak=performance.now()+first;
+ let active=false;
+ async function available(format){
+  if(active||host.locked||document.hidden)return false;
+  try{return await limited(check(format),1500)===true}catch{return false}
+ }
+ async function run(format,grant){
+  if(active||host.locked||document.hidden)return false;
+  if(format==='full'&&performance.now()<nextBreak)return false;
+  active=true;
+  host.adBusy=true;
+  const stage=document.getElementById('stage');
+  if(stage)stage.inert=true;
+  let granted=false,live=true;
+  const award=()=>{
+   if(!live||granted||format!=='reward')return;
+   granted=true;
+   grant()
+  };
+  try{
+   if(await limited(check(format),1500)!==true||host.locked||document.hidden)return false;
+   lock('ad',true);
+   host.flush();
+   const shown=await limited(show(format,award),150000);
+   if(shown||granted||format==='reward')nextBreak=performance.now()+interval;
+   return format==='reward'?granted:shown===true
+  }catch{
+   nextBreak=performance.now()+interval;
+   return granted
+  }finally{
+   live=false;
+   active=host.adBusy=false;
+   if(stage)stage.inert=false;
+   lock('ad',false)
+  }
+ }
+ host.ads={
+  available:()=>available('reward'),
+  reward:grant=>run('reward',grant),
+  between:()=>run('full')
+ };
+ return run
+}
+
+ async function initialize(){
+  host.lang=language(navigator.language);
+host.read=()=>localStorage.getItem(key);
+host.write=value=>localStorage.setItem(key,value);
+const sdk=window.PokiSDK;
+await sdk.init();
+host.lang='en';
+// Сигнал готовности площадка считает конверсией в игру: зовём, когда экран собран.
+host.ready=()=>safe(()=>sdk.gameLoadingFinished());
+// Разметка геймплея обязательна: без неё игру не принимают.
+host.activity=on=>safe(()=>on?sdk.gameplayStart():sdk.gameplayStop());
+host.transition=mode=>{if(mode==='won')safe(()=>sdk.happyTime(1))};
+setupAds({
+ interval:120000,
+ check:()=>true,
+ async show(kind,award){
+  if(kind!=='reward'){
+   await sdk.commercialBreak();
+   return true
+  }
+  // Колбэк зовётся перед показом; награду даёт только ответ true.
+  const ok=await sdk.rewardedBreak()===true;
+  if(ok)award();
+  return ok
+ }
+});
+
+ }
+ try{await limited(initialize(),12000)}catch{
+  host.lang=language(navigator.language);
+host.read=()=>localStorage.getItem(key);
+host.write=value=>localStorage.setItem(key,value);
+
+host.lang='en';
+ }
+ host.progress(5);
+ try{
+  const raw=await limited(host.read(),4500);
+  if(raw)host.data=typeof raw==='string'?JSON.parse(raw):raw
+ }catch{
+  // Avoid overwriting an existing cloud save if the first read fails.
+  host.write=async()=>{};
+  host.readFailed=true
+ }
+ host.progress(25);
+ const cover=new Image();
+ cover.src='cover-'+host.lang+'.png';
+ await cover.decode();
+ host.progress(72);
+ await new Promise((ok,fail)=>{
+  const el=document.createElement('script');el.src=host.lang+'.js';el.onload=ok;el.onerror=fail;document.head.append(el)
+ });
+ host.progress(100);
+ if(host.beforeReady)await host.beforeReady();
+ document.body.hidden=false;
+ requestAnimationFrame(()=>requestAnimationFrame(()=>host.ready()))
+})().catch(()=>{
+ document.body.hidden=false;
+ document.body.textContent='';
+ const reload=document.createElement('button');reload.textContent='Retry / Повторить';
+ reload.onclick=()=>location.reload();document.body.append(reload)
+});
+
+</script></body></html>
