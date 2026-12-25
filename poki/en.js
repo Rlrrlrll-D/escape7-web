@@ -35,10 +35,10 @@ const chapters = [
  '###..##..##...#..',
  'D.....o.......#..',
  'D..T....C.....#.E'
- ],guards:[[4,1,4,7,1.94,-1],[15,6,15,1,1.83,-1]]
+ ],guards:[[4,1,4,7,1.94,-1]]
 },
 {
- title:'Laundry', hint:'Step on the blue switch. A bark brings other dogs running!',
+ title:'Laundry', hint:'Step on the blue switch to open the gate to the key!',
  story:'A note from the chief turned up in the wash. “Woof, get rid of the evidence. Especially the raspberry frosting.”',
  map:[
  'WW....#....#....E',
@@ -48,9 +48,9 @@ const chapters = [
  '..#.............W',
  '..###..WW..##....',
  '....#......##....',
- '.S..#.o.C..#...a.',
- '....#......#..C..'
- ],guards:[[5,4,13,4,2.1],[14,7,14,1,1.85,-1]]
+ '.S....o.C..#...a.',
+ '....#.........C..'
+ ],guards:[[5,4,13,4,1.6]]
 },
 {
  title:'Hot kitchen', hint:'Wait for the red laser to turn off or dash through it!',
@@ -63,9 +63,9 @@ const chapters = [
  '...#..####...##.#',
  'TT.#....C....#...',
  '...#....C....#--#',
- '.o.#.........#...',
+ '.o...........#...',
  '...#..TT.....#..E'
- ],guards:[[10,7,10,1,2.15],[5,1,5,7,1.95,-1]]
+ ],guards:[[5,1,5,7,1.7,-1],[12,1,9,1,1.2]]
 },
 {
  title:'Evidence locker', hint:'Match switches to bars by color. Check behind the crates!',
